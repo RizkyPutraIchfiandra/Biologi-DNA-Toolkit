@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNA Sequence Visualizer & Alignment</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%232e8b57' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M7 3c0 6 10 6 10 12M17 3c0 6-10 6-10 12'/%3E%3Cpath d='M8.5 7h7M7.5 11h9M8.5 15h7M10 19h4'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <span class="badge">DNA Toolkit</span>
+      <h1>Visualisasi, Alignment & Struktur DNA</h1>
+      <p class="hero-sub">
+        Visualisasikan sequence ke PNG HD, jalankan pairwise alignment
+        (Needleman-Wunsch / Smith-Waterman), atau lihat keempat level
+        struktur DNA — termasuk model 3D interaktif yang bisa di-rekam jadi video.
+      </p>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="visualize" role="tab" aria-selected="true">🧬 Visualizer</button>
+      <button class="tab" data-tab="align" role="tab" aria-selected="false">🔬 Alignment</button>
+      <button class="tab" data-tab="structure" role="tab" aria-selected="false">🧪 Struktur DNA</button>
+      <button class="tab" data-tab="structure3d" role="tab" aria-selected="false">🎬 Struktur 3D</button>
+      <button class="tab" data-tab="upgma" role="tab" aria-selected="false">🌳 UPGMA Phylogenetic</button>
+    </nav>
+
+    <section id="tab-visualize" class="tab-panel active">
+    <section class="form-card">
+      <h2>Input Data</h2>
+      <form id="dnaForm">
+        <div class="grid-2">
+          <div class="field">
+            <label for="scientificName">Nama Ilmiah (Scientific Name) <span class="req">*</span></label>
+            <input type="text" id="scientificName" placeholder="contoh: Ornithorhynchus anatinus" required />
+          </div>
+          <div class="field">
+            <label for="commonName">Nama Umum (Common Name)</label>
+            <input type="text" id="commonName" placeholder="contoh: Platypus" />
+          </div>
+          <div class="field">
+            <label for="accession">Accession / ID</label>
+            <input type="text" id="accession" placeholder="contoh: NC_000891.1" />
+          </div>
+          <div class="field">
+            <label for="description">Deskripsi singkat</label>
+            <input type="text" id="description" placeholder="contoh: Mitochondrion, complete genome" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="sequence">DNA Sequence <span class="req">*</span></label>
+          <textarea id="sequence" rows="10" placeholder="Tempel sequence DNA di sini. Header FASTA (baris yang diawali '>') akan diabaikan otomatis. Hanya A, T, C, G, N yang diterima." required></textarea>
+          <small class="hint">Spasi, baris baru, dan nomor akan dibersihkan otomatis. Boleh paste langsung dari NCBI / FASTA.</small>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="partSize">Basa per Part (gambar)</label>
+            <select id="partSize">
+              <option value="500">500 bp</option>
+              <option value="1000" selected>1.000 bp</option>
+              <option value="1500">1.500 bp</option>
+              <option value="2000">2.000 bp</option>
+              <option value="3000">3.000 bp</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="basesPerRow">Basa per Baris</label>
+            <select id="basesPerRow">
+              <option value="30">30</option>
+              <option value="40">40</option>
+              <option value="50" selected>50</option>
+              <option value="60">60</option>
+              <option value="80">80</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="errorBox" class="error-box" hidden></div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Generate Gambar</button>
+          <button type="button" id="exampleBtn" class="btn btn-secondary">Isi Contoh</button>
+          <button type="button" id="clearBtn" class="btn btn-ghost">Reset</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="results" class="results" hidden>
+      <div class="results-header">
+        <div>
+          <span class="badge">Hasil</span>
+          <h2 id="speciesTitle" class="species-title">—</h2>
+          <p class="species-common" id="speciesCommon">—</p>
+          <p class="species-desc" id="speciesDesc" hidden></p>
+        </div>
+        <button id="downloadAll" class="btn btn-primary">⬇ Download Semua PNG</button>
+      </div>
+
+      <div class="meta-grid" id="meta"></div>
+
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:#22c55e"></span> A — Adenin</span>
+        <span class="legend-item"><span class="swatch" style="background:#ef4444"></span> T — Timin</span>
+        <span class="legend-item"><span class="swatch" style="background:#3b82f6"></span> C — Sitosin</span>
+        <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span> G — Guanin</span>
+      </div>
+
+      <div id="parts"></div>
+    </section>
+    </section>
+
+    <section id="tab-align" class="tab-panel">
+      <section class="form-card">
+        <h2>Pairwise DNA Alignment (Needleman-Wunsch)</h2>
+        <p class="hint" style="margin-bottom:18px">
+          Algoritma global alignment yang mencari kesejajaran optimal antara dua
+          sequence. Cocok untuk sequence dengan panjang serupa dan berasal dari
+          region homolog.
+        </p>
+
+        <form id="alignForm">
+          <div class="grid-2">
+            <div class="field">
+              <label for="labelA">Label Sequence A</label>
+              <input type="text" id="labelA" placeholder="contoh: Human BRCA1" value="Sequence A" />
+            </div>
+            <div class="field">
+              <label for="labelB">Label Sequence B</label>
+              <input type="text" id="labelB" placeholder="contoh: Mouse Brca1" value="Sequence B" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="seqA">Sequence A <span class="req">*</span></label>
+            <textarea id="seqA" rows="6" placeholder="Tempel sequence pertama (FASTA / plain text). Hanya A, T, C, G, N yang diterima." required></textarea>
+          </div>
+
+          <div class="field">
+            <label for="seqB">Sequence B <span class="req">*</span></label>
+            <textarea id="seqB" rows="6" placeholder="Tempel sequence kedua (FASTA / plain text). Hanya A, T, C, G, N yang diterima." required></textarea>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="alignMode">Mode Alignment</label>
+              <select id="alignMode">
+                <option value="local" selected>Local (Smith-Waterman) — cari region terbaik</option>
+                <option value="global">Global (Needleman-Wunsch) — sejajarkan ujung-ke-ujung</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="alignBasesPerRow">Basa per Baris</label>
+              <select id="alignBasesPerRow">
+                <option value="40">40</option>
+                <option value="50">50</option>
+                <option value="60" selected>60</option>
+                <option value="80">80</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="alignRowsPerPart">Baris per Part (gambar)</label>
+              <select id="alignRowsPerPart">
+                <option value="5">5 baris</option>
+                <option value="10" selected>10 baris</option>
+                <option value="15">15 baris</option>
+                <option value="20">20 baris</option>
+                <option value="30">30 baris</option>
+                <option value="0">Semua dalam 1 gambar</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="matchScore">Match Score</label>
+              <input type="number" id="matchScore" value="2" step="1" />
+            </div>
+            <div class="field">
+              <label for="mismatchScore">Mismatch Penalty</label>
+              <input type="number" id="mismatchScore" value="-1" step="1" />
+            </div>
+            <div class="field">
+              <label for="gapScore">Gap Penalty</label>
+              <input type="number" id="gapScore" value="-2" step="1" />
+            </div>
+          </div>
+
+          <div class="field checkbox-field">
+            <label class="checkbox-label">
+              <input type="checkbox" id="hideEmptyBlocks" checked />
+              <span>Sembunyikan baris tanpa match — hanya tampilkan region yang punya minimal 1 match per baris (berguna untuk global alignment dengan banyak gap)</span>
+            </label>
+          </div>
+
+          <div id="alignErrorBox" class="error-box" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Run Alignment</button>
+            <button type="button" id="alignExampleBtn" class="btn btn-secondary">Isi Contoh</button>
+            <button type="button" id="alignClearBtn" class="btn btn-ghost">Reset</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="alignResults" class="results" hidden>
+        <div class="results-header">
+          <div>
+            <span class="badge">Hasil Alignment</span>
+            <h2 id="alignTitle" class="species-title">—</h2>
+            <p class="species-common" id="alignSubtitle">—</p>
+            <p class="species-desc" id="alignRangeInfo">—</p>
+          </div>
+          <button id="downloadAllAlignBtn" class="btn btn-primary">⬇ Download Semua PNG</button>
+        </div>
+
+        <div class="meta-grid" id="alignMeta"></div>
+
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:#22c55e"></span> Match</span>
+          <span class="legend-item"><span class="swatch" style="background:#ef4444"></span> Mismatch</span>
+          <span class="legend-item"><span class="swatch" style="background:#9ca3af"></span> Gap (—)</span>
+        </div>
+
+        <div id="alignParts"></div>
+      </section>
+    </section>
+
+    <!-- ============ STRUKTUR DNA TAB ============ -->
+    <section id="tab-structure" class="tab-panel">
+      <section class="form-card">
+        <h2>Struktur DNA: Primer → Kuartener</h2>
+        <p class="hint" style="margin-bottom:18px">
+          Tampilkan keempat level organisasi DNA dalam sel:
+          <strong>primer</strong> (urutan basa),
+          <strong>sekunder</strong> (double helix Watson-Crick),
+          <strong>tersier</strong> (supercoiling), dan
+          <strong>kuartener</strong> (DNA + histon → nukleosom → kromatin → kromosom).
+        </p>
+
+        <form id="structureForm">
+          <div class="grid-2">
+            <div class="field">
+              <label for="structScientificName">Nama Ilmiah <span class="req">*</span></label>
+              <input type="text" id="structScientificName" placeholder="contoh: Homo sapiens" required />
+            </div>
+            <div class="field">
+              <label for="structCommonName">Nama Umum</label>
+              <input type="text" id="structCommonName" placeholder="contoh: Manusia" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="structSequence">DNA Sequence (potongan pendek) <span class="req">*</span></label>
+            <textarea id="structSequence" rows="5" placeholder="Tempel potongan sequence DNA (idealnya 30–100 bp untuk visualisasi double helix). Hanya A, T, C, G, N yang diterima." required></textarea>
+            <small class="hint">Untuk struktur primer & sekunder, sebaiknya pakai potongan pendek (30–100 bp) supaya gambar terbaca jelas. Kalau lebih panjang, akan otomatis dipotong di gambar.</small>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="structGenomeSize">Ukuran Genom (untuk kuartener)</label>
+              <select id="structGenomeSize">
+                <option value="3000000000" selected>3,0 Gb — manusia & mamalia</option>
+                <option value="1300000000">1,3 Gb — burung</option>
+                <option value="500000000">500 Mb — Drosophila</option>
+                <option value="100000000">100 Mb — C. elegans</option>
+                <option value="12000000">12 Mb — yeast</option>
+                <option value="16000">16 kb — mtDNA</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div class="field" id="customGenomeField" hidden>
+              <label for="structCustomGenome">Custom Genome Size (bp)</label>
+              <input type="number" id="structCustomGenome" placeholder="contoh: 250000000" min="1000" step="1000" />
+            </div>
+          </div>
+
+          <div id="structErrorBox" class="error-box" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Generate Gambar</button>
+            <button type="button" id="structExampleBtn" class="btn btn-secondary">Isi Contoh</button>
+            <button type="button" id="structClearBtn" class="btn btn-ghost">Reset</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="structResults" class="results" hidden>
+        <div class="results-header">
+          <div>
+            <span class="badge">Hasil</span>
+            <h2 id="structTitle" class="species-title">—</h2>
+            <p class="species-common" id="structCommon">—</p>
+            <p class="species-desc" id="structSubtitle">—</p>
+          </div>
+          <button id="downloadAllStructBtn" class="btn btn-primary">⬇ Download Semua PNG</button>
+        </div>
+
+        <div id="structParts"></div>
+      </section>
+    </section>
+
+    <!-- ============ STRUKTUR 3D TAB ============ -->
+    <section id="tab-structure3d" class="tab-panel">
+      <section class="form-card">
+        <h2>Model 3D Interaktif: Double Helix & Nukleosom</h2>
+        <p class="hint" style="margin-bottom:18px">
+          Visualisasi 3D yang bisa di-drag, di-zoom, dan di-rotate. Bisa
+          di-snapshot jadi PNG diam atau di-rekam jadi video WebM dengan
+          rotasi otomatis. Cocok dipakai sebagai bahan presentasi.
+        </p>
+
+        <form id="structure3dForm">
+          <div class="grid-2">
+            <div class="field">
+              <label for="struct3dSciName">Nama Ilmiah <span class="req">*</span></label>
+              <input type="text" id="struct3dSciName" placeholder="contoh: Homo sapiens" required />
+            </div>
+            <div class="field">
+              <label for="struct3dCommon">Nama Umum</label>
+              <input type="text" id="struct3dCommon" placeholder="contoh: Manusia" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="struct3dSequence">DNA Sequence <span class="req">*</span></label>
+            <textarea id="struct3dSequence" rows="4" placeholder="Tempel sequence DNA (idealnya 20–80 bp untuk visualisasi 3D yang jelas)." required></textarea>
+            <small class="hint">Akan dipotong otomatis maks 80 bp untuk performa rendering 3D.</small>
+          </div>
+
+          <div id="struct3dErrorBox" class="error-box" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Generate Model 3D</button>
+            <button type="button" id="struct3dExampleBtn" class="btn btn-secondary">Isi Contoh</button>
+            <button type="button" id="struct3dClearBtn" class="btn btn-ghost">Reset</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="struct3dResults" class="results" hidden>
+        <div class="results-header">
+          <div>
+            <span class="badge">Model 3D</span>
+            <h2 id="struct3dTitle" class="species-title">—</h2>
+            <p class="species-common" id="struct3dSubtitle">—</p>
+          </div>
+        </div>
+
+        <!-- Banner sequence info — selalu visible biar user yakin viewer pakai sequence mereka -->
+        <div id="struct3dSequenceBanner" class="seq-banner" hidden>
+          <div class="seq-banner-row">
+            <span class="seq-banner-label">🧬 Sequence aktif:</span>
+            <code id="struct3dSequencePreview">—</code>
+          </div>
+          <div class="seq-banner-stats" id="struct3dSequenceStats">—</div>
+        </div>
+
+        <div class="viewer-grid">
+          <!-- DOUBLE HELIX 3D -->
+          <div class="part-card">
+            <div class="part-header">
+              <div class="part-title-wrap">
+                <span class="part-title">🧬 Double Helix 3D</span>
+                <span class="part-range">Watson-Crick · drag untuk rotate · scroll untuk zoom</span>
+              </div>
+            </div>
+
+            <!-- View preset buttons -->
+            <div class="viewer-toolbar">
+              <span class="toolbar-label">Tampilan:</span>
+              <button class="btn-preset" data-action="view-preset" data-target="helix" data-preset="front">Depan</button>
+              <button class="btn-preset" data-action="view-preset" data-target="helix" data-preset="side">Samping</button>
+              <button class="btn-preset" data-action="view-preset" data-target="helix" data-preset="top">Atas</button>
+              <button class="btn-preset" data-action="view-preset" data-target="helix" data-preset="iso">3/4</button>
+              <button class="btn-preset" data-action="view-preset" data-target="helix" data-preset="reset">↺ Reset</button>
+            </div>
+
+            <div class="viewer-3d" id="viewer-helix"></div>
+
+            <!-- Action buttons -->
+            <div class="viewer-toolbar viewer-toolbar-actions">
+              <button class="btn btn-secondary" data-action="toggle-rotate" data-target="helix">⏸ Auto-rotate</button>
+              <button class="btn btn-secondary" data-action="snapshot" data-target="helix">📸 Snapshot</button>
+              <div class="record-group">
+                <select class="viewer-duration" name="durasi-helix" data-target="helix">
+                  <option value="5">5 detik</option>
+                  <option value="10" selected>10 detik</option>
+                  <option value="15">15 detik</option>
+                  <option value="20">20 detik</option>
+                </select>
+                <button class="btn btn-secondary" data-action="record" data-target="helix">🎥 Record</button>
+                <button class="btn btn-primary" data-action="cinematic" data-target="helix">🎞 Cinematic Tour</button>
+              </div>
+            </div>
+            <div class="viewer-status" id="status-helix"></div>
+          </div>
+
+          <!-- NUKLEOSOM 3D -->
+          <div class="part-card">
+            <div class="part-header">
+              <div class="part-title-wrap">
+                <span class="part-title">🧪 Nukleosom 3D</span>
+                <span class="part-range">DNA wrap histon · level kuartener awal</span>
+              </div>
+            </div>
+
+            <div class="viewer-toolbar">
+              <span class="toolbar-label">Tampilan:</span>
+              <button class="btn-preset" data-action="view-preset" data-target="nucleosome" data-preset="front">Depan</button>
+              <button class="btn-preset" data-action="view-preset" data-target="nucleosome" data-preset="side">Samping</button>
+              <button class="btn-preset" data-action="view-preset" data-target="nucleosome" data-preset="top">Atas</button>
+              <button class="btn-preset" data-action="view-preset" data-target="nucleosome" data-preset="iso">3/4</button>
+              <button class="btn-preset" data-action="view-preset" data-target="nucleosome" data-preset="reset">↺ Reset</button>
+            </div>
+
+            <div class="viewer-3d" id="viewer-nucleosome"></div>
+
+            <div class="viewer-toolbar viewer-toolbar-actions">
+              <button class="btn btn-secondary" data-action="toggle-rotate" data-target="nucleosome">⏸ Auto-rotate</button>
+              <button class="btn btn-secondary" data-action="snapshot" data-target="nucleosome">📸 Snapshot</button>
+              <div class="record-group">
+                <select class="viewer-duration" name="durasi-nucleosome" data-target="nucleosome">
+                  <option value="5">5 detik</option>
+                  <option value="10" selected>10 detik</option>
+                  <option value="15">15 detik</option>
+                  <option value="20">20 detik</option>
+                </select>
+                <button class="btn btn-secondary" data-action="record" data-target="nucleosome">🎥 Record</button>
+                <button class="btn btn-primary" data-action="cinematic" data-target="nucleosome">🎞 Cinematic Tour</button>
+              </div>
+            </div>
+            <div class="viewer-status" id="status-nucleosome"></div>
+          </div>
+
+          <!-- KROMOSOM METAFASE 3D -->
+          <div class="part-card">
+            <div class="part-header">
+              <div class="part-title-wrap">
+                <span class="part-title">🧬 Kromosom Metafase 3D</span>
+                <span class="part-range">Bentuk-X · 2 sister chromatid + sentromer</span>
+              </div>
+            </div>
+
+            <div class="viewer-toolbar">
+              <span class="toolbar-label">Tampilan:</span>
+              <button class="btn-preset" data-action="view-preset" data-target="chromosome" data-preset="front">Depan</button>
+              <button class="btn-preset" data-action="view-preset" data-target="chromosome" data-preset="side">Samping</button>
+              <button class="btn-preset" data-action="view-preset" data-target="chromosome" data-preset="top">Atas</button>
+              <button class="btn-preset" data-action="view-preset" data-target="chromosome" data-preset="iso">3/4</button>
+              <button class="btn-preset" data-action="view-preset" data-target="chromosome" data-preset="reset">↺ Reset</button>
+            </div>
+
+            <div class="viewer-3d" id="viewer-chromosome"></div>
+
+            <div class="viewer-toolbar viewer-toolbar-actions">
+              <button class="btn btn-secondary" data-action="toggle-rotate" data-target="chromosome">⏸ Auto-rotate</button>
+              <button class="btn btn-secondary" data-action="snapshot" data-target="chromosome">📸 Snapshot</button>
+              <div class="record-group">
+                <select class="viewer-duration" name="durasi-chromosome" data-target="chromosome">
+                  <option value="5">5 detik</option>
+                  <option value="10" selected>10 detik</option>
+                  <option value="15">15 detik</option>
+                  <option value="20">20 detik</option>
+                </select>
+                <button class="btn btn-secondary" data-action="record" data-target="chromosome">🎥 Record</button>
+                <button class="btn btn-primary" data-action="cinematic" data-target="chromosome">🎞 Cinematic Tour</button>
+              </div>
+            </div>
+            <div class="viewer-status" id="status-chromosome"></div>
+          </div>
+
+          <!-- ATOMIC VIEW (3Dmol.js) -->
+          <div class="part-card viewer-wide">
+            <div class="part-header">
+              <div class="part-title-wrap">
+                <span class="part-title">🔬 Atomic View (3Dmol.js)</span>
+                <span class="part-range">Level atom · style py3Dmol · cartoon/stick/sphere</span>
+              </div>
+            </div>
+
+            <!-- Mode toggle: Sequence-based vs PDB Database -->
+            <div class="viewer-toolbar atomic-mode-toolbar">
+              <span class="toolbar-label">Mode:</span>
+              <button class="btn-preset btn-preset-large active" data-action="atomic-mode" data-mode="sequence">🧬 Dari Sequence Saya</button>
+              <button class="btn-preset btn-preset-large" data-action="atomic-mode" data-mode="pdb">🗃 Dari PDB Database</button>
+            </div>
+
+            <!-- Toolbar untuk mode SEQUENCE -->
+            <div class="viewer-toolbar" id="atomic-toolbar-sequence">
+              <span class="toolbar-label">Sequence:</span>
+              <span style="font-size:12px;color:var(--text-dim)">menggunakan DNA dari form di atas — convert ke B-form atomic coordinates</span>
+              <button class="btn btn-primary" data-action="atomic-load-sequence" style="padding:7px 14px;font-size:12px;margin-left:auto">🧬 Render dari Sequence</button>
+            </div>
+
+            <!-- Toolbar untuk mode PDB DATABASE -->
+            <div class="viewer-toolbar" id="atomic-toolbar-pdb" hidden>
+              <span class="toolbar-label">Struktur:</span>
+              <select class="viewer-duration" id="atomic-pdb">
+                <optgroup label="1️⃣ PRIMER — Urutan asam amino (style: Stick)">
+                  <option value="1L2Y">1L2Y — Trp-cage miniprotein (20 aa)</option>
+                  <option value="1CRN">1CRN — Crambin (46 aa, kecil & jelas)</option>
+                  <option value="1BNA" selected>1BNA — DNA primer 12 bp (Drew-Dickerson)</option>
+                </optgroup>
+                <optgroup label="2️⃣ SEKUNDER — α-helix, β-sheet, double helix (style: Cartoon)">
+                  <option value="1VII">1VII — Villin Headpiece (α-helix bundle klasik)</option>
+                  <option value="2GB1">2GB1 — Protein G B1 domain (α-helix + β-sheet)</option>
+                  <option value="1A0M">1A0M — Coiled-coil (mostly α-helix)</option>
+                  <option value="1BNA-2" data-pdb="1BNA">1BNA — DNA double helix Watson-Crick</option>
+                </optgroup>
+                <optgroup label="3️⃣ TERSIER — Lipatan 1 chain (style: Cartoon)">
+                  <option value="1MBN">1MBN — Myoglobin (sperm whale, klasik)</option>
+                  <option value="1UBQ">1UBQ — Ubiquitin (76 aa, fold lengkap)</option>
+                  <option value="1LYZ">1LYZ — Lysozyme (enzim, β-barrel)</option>
+                  <option value="1GFL">1GFL — Green Fluorescent Protein (β-barrel klasik)</option>
+                </optgroup>
+                <optgroup label="4️⃣ KUARTENER — Multi-subunit (style: Cartoon + Per Untai)">
+                  <option value="4HHB">4HHB — Hemoglobin manusia (α₂β₂, 4 subunit)</option>
+                  <option value="2HHB">2HHB — Deoxyhemoglobin (T-state)</option>
+                  <option value="1OEL">1OEL — GroEL chaperonin (14 subunit)</option>
+                  <option value="1IGT">1IGT — Antibodi IgG (Y-shape, 4 chain)</option>
+                  <option value="2Z73">2Z73 — Octopus Rhodopsin (Octopus vulgaris)</option>
+                  <option value="1JS8">1JS8 — Octopus Hemocyanin</option>
+                  <option value="1OXY">1OXY — Octopus Oxyhemocyanin</option>
+                </optgroup>
+                <optgroup label="🧪 DNA STRUCTURES (Khusus)">
+                  <option value="1D89">1D89 — A-form DNA (dehidrasi)</option>
+                  <option value="1AOI">1AOI — Nukleosom (DNA + 8 histon, kuartener DNA)</option>
+                  <option value="1KX5">1KX5 — Nukleosom resolusi tinggi (1.94 Å)</option>
+                  <option value="6ESF">6ESF — Tetranukleosom array (serat 30 nm)</option>
+                </optgroup>
+              </select>
+              <input type="text" id="atomic-pdb-custom" placeholder="atau ketik PDB ID (4 huruf)" maxlength="4" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;font-family:monospace;width:140px;text-transform:uppercase" />
+              <button class="btn btn-primary" data-action="atomic-load" style="padding:7px 14px;font-size:12px">📥 Load</button>
+            </div>
+
+            <div class="viewer-toolbar">
+              <span class="toolbar-label">Style:</span>
+              <button class="btn-preset active" data-action="atomic-style" data-style="cartoon">Cartoon</button>
+              <button class="btn-preset" data-action="atomic-style" data-style="stick">Stick</button>
+              <button class="btn-preset" data-action="atomic-style" data-style="sphere">Sphere</button>
+              <button class="btn-preset" data-action="atomic-style" data-style="stick-sphere">Stick+Sphere</button>
+              <button class="btn-preset" data-action="atomic-style" data-style="surface">Surface</button>
+            </div>
+
+            <div class="viewer-toolbar">
+              <span class="toolbar-label">Pewarnaan:</span>
+              <button class="btn-preset active" data-action="atomic-color" data-color="chain">Per Untai</button>
+              <button class="btn-preset" data-action="atomic-color" data-color="residue">Per Basa</button>
+              <button class="btn-preset" data-action="atomic-color" data-color="spectrum">Spectrum</button>
+              <button class="btn-preset" data-action="atomic-color" data-color="element">Element (CPK)</button>
+              <span class="toolbar-label" style="margin-left:12px">Tampilan:</span>
+              <button class="btn-preset" data-action="atomic-view" data-preset="reset">↺ Center</button>
+              <button class="btn-preset" data-action="atomic-view" data-preset="spin">Toggle Spin</button>
+            </div>
+
+            <div class="viewer-3d viewer-3d-tall" id="viewer-atomic"></div>
+
+            <div class="viewer-toolbar viewer-toolbar-actions">
+              <button class="btn btn-secondary" data-action="atomic-snapshot">📸 Snapshot HD</button>
+              <span style="font-size:12px;color:var(--text-dim)">
+                Drag = rotate · Scroll = zoom · Right-drag = pan
+              </span>
+            </div>
+            <div class="viewer-status" id="status-atomic">Klik 🧬 Render dari Sequence untuk mulai (mode sequence) atau switch ke PDB Database</div>
+          </div>
+
+          <!-- (placeholder anchor agar selanjutnya tidak konflik) -->
+          <!-- KOMPAKSI PROGRESIF 3D -->
+          <div class="part-card viewer-wide">
+            <div class="part-header">
+              <div class="part-title-wrap">
+                <span class="part-title">🎬 Kompaksi Progresif 3D</span>
+                <span class="part-range">4 tahap berjajar: helix → nukleosom → solenoid → kromosom</span>
+              </div>
+            </div>
+
+            <div class="viewer-toolbar">
+              <span class="toolbar-label">Tampilan:</span>
+              <button class="btn-preset" data-action="view-preset" data-target="compaction" data-preset="front">Depan</button>
+              <button class="btn-preset" data-action="view-preset" data-target="compaction" data-preset="side">Samping</button>
+              <button class="btn-preset" data-action="view-preset" data-target="compaction" data-preset="top">Atas</button>
+              <button class="btn-preset" data-action="view-preset" data-target="compaction" data-preset="iso">3/4</button>
+              <button class="btn-preset" data-action="view-preset" data-target="compaction" data-preset="reset">↺ Reset</button>
+            </div>
+
+            <div class="viewer-3d viewer-3d-tall" id="viewer-compaction"></div>
+
+            <div class="viewer-toolbar viewer-toolbar-actions">
+              <button class="btn btn-secondary" data-action="toggle-rotate" data-target="compaction">⏸ Auto-rotate</button>
+              <button class="btn btn-secondary" data-action="snapshot" data-target="compaction">📸 Snapshot</button>
+              <div class="record-group">
+                <select class="viewer-duration" name="durasi-compaction" data-target="compaction">
+                  <option value="10">10 detik</option>
+                  <option value="15" selected>15 detik</option>
+                  <option value="20">20 detik</option>
+                  <option value="30">30 detik</option>
+                </select>
+                <button class="btn btn-secondary" data-action="record" data-target="compaction">🎥 Record</button>
+                <button class="btn btn-primary" data-action="cinematic" data-target="compaction">🎞 Cinematic Tour</button>
+              </div>
+            </div>
+            <div class="viewer-status" id="status-compaction"></div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============ UPGMA PHYLOGENETIC TAB ============ -->
+    <section id="tab-upgma" class="tab-panel">
+      <section class="form-card" style="padding:0;overflow:hidden">
+        <div style="padding:24px 28px;border-bottom:1px solid var(--border);background:linear-gradient(135deg, rgba(46,139,87,0.06), rgba(123,201,123,0.06))">
+          <span class="badge">Phylogenetic Tree</span>
+          <h2 style="margin:8px 0 4px">UPGMA Lab Dashboard</h2>
+          <p class="hint" style="margin:0">
+            Bangun pohon filogenetik dari sekuens DNA pakai algoritma UPGMA dengan animasi step-by-step.
+            Hitung Hamming distance, lihat matriks per iterasi, dan ekspor jadi PNG / PDF / Word.
+          </p>
+        </div>
+        <iframe
+          id="upgmaFrame"
+          src="upgma-phylogenetic/index.html"
+          title="UPGMA Phylogenetic Dashboard"
+          style="width:100%;height:1400px;border:none;display:block;background:var(--bg)"
+          loading="lazy"
+        ></iframe>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>DNA Toolkit · Visualizer + Alignment + Struktur 3D + UPGMA Phylogenetic · Render via HTML5 Canvas (PNG HD 2x DPI)</p>
+    </div>
+  </footer>
+
+  <!-- Three.js + OrbitControls via CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <!-- 3Dmol.js (atomic-level visualization, PDB loader) -->
+  <script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js"></script>
+  <script src="script.js"></script>
+  <script type="module" src="structure3d.js"></script>
+  <script src="dnaToPDB.js"></script>
+  <script src="viewer3dmol.js"></script>
+</body>
+</html>
