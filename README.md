@@ -12,10 +12,12 @@ semuanya di browser.
 
 </div>
 
-![JavaScript](https://img.shields.io/badge/JavaScript-ES2020-007ACC?logo=javascript&logoColor=white)
-![Three.js](https://img.shields.io/badge/Three.js-0.160-000000?logo=three.js&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
-![License](https://img.shields.io/badge/License-MIT-yellow)
+<p align="center">
+  <img src="https://img.shields.io/badge/JavaScript-ES2020-007ACC?logo=javascript&logoColor=white" alt="JavaScript" />
+  <img src="https://img.shields.io/badge/Three.js-0.160-000000?logo=three.js&logoColor=white" alt="Three.js" />
+  <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React" />
+  <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License" />
+</p>
 
 ---
 
